@@ -1,7 +1,7 @@
 {
   "name": "Jellyfin Companion",
   "identifier": "com.yxwyoyoyo.iina-jellyfin-companion",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Loads Jellyfin subtitles, builds season playlists, and reports playback progress.",
   "author": {
     "name": "yxwyoyoyo",
@@ -17,7 +17,7 @@
     "*"
   ],
   "ghRepo": "yxwyoyoyo/iina-jellyfin-companion",
-  "ghVersion": 1,
+  "ghVersion": 2,
   "preferenceDefaults": {
     "device_id": ""
   }
