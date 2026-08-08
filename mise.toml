@@ -1,0 +1,19 @@
+[tools]
+node = "26.5.0"
+
+[tasks.build]
+description = "Bundle the IINA plugin"
+run = "npm run build"
+
+[tasks.test]
+description = "Run unit tests"
+run = "npm test"
+
+[tasks.check]
+description = "Build, test, and validate the plugin package"
+run = "npm run check"
+
+[tasks.pack]
+description = "Create an installable IINA plugin archive"
+run = "npm run pack"
+

@@ -1,0 +1,17 @@
+{
+  "name": "iina-jellyfin-companion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal IINA companion for Jellyfin subtitles and playback progress.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test",
+    "pack": "npm run build && node scripts/pack.mjs",
+    "check": "npm run build && npm test && node scripts/validate.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
+

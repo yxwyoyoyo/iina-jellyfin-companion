@@ -1,0 +1,23 @@
+{
+  "name": "Jellyfin Companion",
+  "identifier": "com.yxwyoyoyo.iina-jellyfin-companion",
+  "version": "0.1.0",
+  "description": "Automatically loads every Jellyfin subtitle and reports playback progress.",
+  "author": {
+    "name": "yxwyoyoyo",
+    "url": "https://github.com/yxwyoyoyo"
+  },
+  "entry": "dist/index.js",
+  "permissions": [
+    "show-osd",
+    "network-request",
+    "file-system"
+  ],
+  "allowedDomains": [
+    "*"
+  ],
+  "preferenceDefaults": {
+    "device_id": ""
+  }
+}
+
