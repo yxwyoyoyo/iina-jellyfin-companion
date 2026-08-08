@@ -1,15 +1,17 @@
 # IINA Jellyfin Companion
 
-A deliberately small IINA plugin with two features:
+A deliberately small IINA plugin with three features:
 
 1. Make every subtitle available in IINA: embedded tracks remain in the
    direct-play file, while every external subtitle is downloaded and loaded.
 2. Report playback start, progress, pause state, and stop position back to
    Jellyfin.
+3. Build an ordered IINA playlist for the current season when an episode is
+   opened in a new player window.
 
 The plugin recognizes authenticated Jellyfin `Items/{id}/Download` URLs. It
 uses the account represented by that URL's `api_key`; it has no separate login,
-browser, resume implementation, autoplay, or media-title behavior.
+browser, resume implementation, or autoplay behavior.
 
 Resume remains the responsibility of the recommended
 [Jellyfin IINA Launcher](https://github.com/yxwyoyoyo/jellyfin-iina), which
@@ -74,6 +76,10 @@ Restart IINA after linking or rebuilding the plugin.
   play-session identifiers.
 - Progress is serialized and sent every 10 seconds, plus immediately on pause
   or resume.
+- Opening an episode with an otherwise empty IINA playlist adds the other
+  available episodes from that season in order, using their Jellyfin names for
+  both queued and currently playing entries. A playlist assembled by the user
+  is left unchanged.
 - Stop uses the last position captured for that playback session. When files
   switch, the new file's position is never written to the previous item.
 - External subtitle downloads use Jellyfin's unified subtitle stream endpoint,

@@ -1,8 +1,8 @@
 {
   "name": "Jellyfin Companion",
   "identifier": "com.yxwyoyoyo.iina-jellyfin-companion",
-  "version": "0.1.1",
-  "description": "Automatically loads external Jellyfin subtitles and reports playback progress.",
+  "version": "0.1.2",
+  "description": "Loads Jellyfin subtitles, builds season playlists, and reports playback progress.",
   "author": {
     "name": "yxwyoyoyo",
     "url": "https://github.com/yxwyoyoyo"

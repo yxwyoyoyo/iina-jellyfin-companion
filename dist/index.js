@@ -62,7 +62,7 @@
     const value = Number(seconds);
     return Number.isFinite(value) && value > 0 ? Math.round(value * TICKS_PER_SECOND) : 0;
   }
-  function createJellyfinApi({ http: http2, deviceId: deviceId2, version = "0.1.1" }) {
+  function createJellyfinApi({ http: http2, deviceId: deviceId2, version = "0.1.2" }) {
     const userIds = /* @__PURE__ */ new Map();
     function headers(apiKey, json = false) {
       const result = {
@@ -72,18 +72,30 @@
       if (json) result["Content-Type"] = "application/json";
       return result;
     }
-    async function getPlaybackInfo(context) {
+    async function getUserId(context) {
       const cacheKey = `${context.serverBase}
 ${context.apiKey}`;
-      let userId = userIds.get(cacheKey);
-      if (!userId) {
-        const userUrl = appendApiKey(`${context.serverBase}/Users/Me`, context.apiKey);
-        const userResponse = await http2.get(userUrl, { headers: headers(context.apiKey) });
-        ensureSuccess(userResponse, "Users/Me");
-        userId = responseData(userResponse)?.Id;
-        if (!userId) throw new Error("Users/Me returned no user ID");
-        userIds.set(cacheKey, userId);
+      let userIdPromise = userIds.get(cacheKey);
+      if (!userIdPromise) {
+        userIdPromise = (async () => {
+          const userUrl = appendApiKey(`${context.serverBase}/Users/Me`, context.apiKey);
+          const userResponse = await http2.get(userUrl, { headers: headers(context.apiKey) });
+          ensureSuccess(userResponse, "Users/Me");
+          const userId = responseData(userResponse)?.Id;
+          if (!userId) throw new Error("Users/Me returned no user ID");
+          return userId;
+        })();
+        userIds.set(cacheKey, userIdPromise);
       }
+      try {
+        return await userIdPromise;
+      } catch (error) {
+        if (userIds.get(cacheKey) === userIdPromise) userIds.delete(cacheKey);
+        throw error;
+      }
+    }
+    async function getPlaybackInfo(context) {
+      const userId = await getUserId(context);
       const authenticatedUrl = appendApiKey(
         `${context.serverBase}/Items/${encodeURIComponent(context.itemId)}/PlaybackInfo`,
         context.apiKey
@@ -94,6 +106,42 @@ ${context.apiKey}`;
       const data = responseData(response);
       if (!data) throw new Error("PlaybackInfo returned no data");
       return data;
+    }
+    async function getSeasonPlaylist(context) {
+      const userId = await getUserId(context);
+      const itemUrl = appendApiKey(
+        `${context.serverBase}/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(context.itemId)}`,
+        context.apiKey
+      );
+      const itemResponse = await http2.get(itemUrl, { headers: headers(context.apiKey) });
+      ensureSuccess(itemResponse, "Item details");
+      const item = responseData(itemResponse);
+      if (item?.Type !== "Episode" || !item.SeriesId || !item.SeasonId) return null;
+      const episodesUrl = appendApiKey(
+        `${context.serverBase}/Shows/${encodeURIComponent(item.SeriesId)}/Episodes?UserId=${encodeURIComponent(userId)}&SeasonId=${encodeURIComponent(item.SeasonId)}`,
+        context.apiKey
+      );
+      const episodesResponse = await http2.get(episodesUrl, { headers: headers(context.apiKey) });
+      ensureSuccess(episodesResponse, "Season episodes");
+      const items = responseData(episodesResponse)?.Items;
+      if (!Array.isArray(items)) return null;
+      const episodes = items.filter((episode) => episode?.Id && episode.Type === "Episode" && episode.LocationType !== "Virtual" && episode.IsMissing !== true).map((episode) => ({
+        id: episode.Id,
+        title: episode.Name || episode.Id,
+        url: appendApiKey(
+          `${context.serverBase}/Items/${encodeURIComponent(episode.Id)}/Download`,
+          context.apiKey
+        )
+      }));
+      const currentIndex = episodes.findIndex((episode) => episode.id === context.itemId);
+      if (currentIndex === -1) return null;
+      return {
+        key: `${context.serverBase}
+${item.SeriesId}
+${item.SeasonId}`,
+        currentIndex,
+        episodes
+      };
     }
     function playbackPayload(session, positionSeconds, isPaused = false) {
       return {
@@ -116,10 +164,36 @@ ${context.apiKey}`;
     }
     return {
       getPlaybackInfo,
+      getSeasonPlaylist,
       reportStart: (session, position) => report("/Sessions/Playing", session, position, false),
       reportProgress: (session, position, paused) => report("/Sessions/Playing/Progress", session, position, paused),
       reportStop: (session, position) => report("/Sessions/Playing/Stopped", session, position, false)
     };
+  }
+
+  // src/lib/iina-playlist.js
+  function m3uTitle(value) {
+    return String(value || "").replace(/[\r\n]+/g, " ").trim();
+  }
+  function createIinaPlaylistLoader({ file: file2, utils: utils2, mpv: mpv2 }) {
+    const playlistPath = "@tmp/jellyfin-season.m3u";
+    function loadSeason(season) {
+      const current = season.episodes[season.currentIndex];
+      mpv2.set("force-media-title", m3uTitle(current.title));
+      const queued = season.episodes.filter((_, index) => index !== season.currentIndex);
+      if (queued.length === 0) return;
+      const lines = ["#EXTM3U"];
+      for (const episode of queued) {
+        lines.push(`#EXTINF:-1,${m3uTitle(episode.title)}`, episode.url);
+      }
+      file2.write(playlistPath, `${lines.join("\n")}
+`);
+      mpv2.command("loadlist", [utils2.resolvePath(playlistPath), "append"]);
+      for (let index = 1; index <= season.currentIndex; index += 1) {
+        mpv2.command("playlist-move", [String(index), String(index - 1)]);
+      }
+    }
+    return { loadSeason };
   }
 
   // src/lib/playback-controller.js
@@ -264,6 +338,64 @@ ${context.apiKey}`;
     };
   }
 
+  // src/lib/season-playlist.js
+  function createSeasonPlaylist({ api: api2, playlist: playlist2, loadSeason, log: log2 }) {
+    let generation = 0;
+    let managedSeason = null;
+    function playlistItemId(entry) {
+      return parseJellyfinUrl(entry?.filename)?.itemId ?? null;
+    }
+    function normalize(season, entries, playingIndex) {
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        if (index !== playingIndex) playlist2.remove(index);
+      }
+      if (loadSeason) {
+        loadSeason(season);
+      } else {
+        for (let index = season.currentIndex - 1; index >= 0; index -= 1) {
+          playlist2.add(season.episodes[index].url, 0);
+        }
+        for (let index = season.currentIndex + 1; index < season.episodes.length; index += 1) {
+          playlist2.add(season.episodes[index].url, -1);
+        }
+      }
+    }
+    async function populate(context) {
+      const request = ++generation;
+      let season = managedSeason?.episodes.some((episode) => episode.id === context.itemId) ? {
+        ...managedSeason,
+        currentIndex: managedSeason.episodes.findIndex((episode) => episode.id === context.itemId)
+      } : await api2.getSeasonPlaylist(context);
+      if (request !== generation || !season || season.episodes.length < 2) {
+        return { added: 0, total: season?.episodes.length ?? 0 };
+      }
+      const entries = playlist2.list();
+      const playingIndex = entries.findIndex((entry) => entry.isPlaying);
+      const itemIds = entries.map(playlistItemId);
+      const seasonItemIds = new Set(season.episodes.map((episode) => episode.id));
+      const expectedIds = season.episodes.map((episode) => episode.id);
+      const alreadyOrdered = itemIds.length === expectedIds.length && itemIds.every((itemId, index) => itemId === expectedIds[index]);
+      if (alreadyOrdered) {
+        managedSeason = season;
+        return { added: 0, total: season.episodes.length, reused: true };
+      }
+      const isSingleCurrent = entries.length === 1 && itemIds[0] === context.itemId;
+      const isRecognizableSeason = entries.length >= season.episodes.length && itemIds.every((itemId) => itemId && seasonItemIds.has(itemId)) && season.episodes.every((episode) => itemIds.includes(episode.id));
+      if (playingIndex === -1 || itemIds[playingIndex] !== context.itemId || !isSingleCurrent && !isRecognizableSeason) {
+        log2("Skipped season playlist because the IINA playlist is already in use");
+        return { added: 0, total: season.episodes.length };
+      }
+      normalize(season, entries, playingIndex);
+      managedSeason = season;
+      return { added: season.episodes.length - 1, total: season.episodes.length };
+    }
+    function reset() {
+      generation += 1;
+      managedSeason = null;
+    }
+    return { populate, reset };
+  }
+
   // src/lib/subtitles.js
   function safePart(value) {
     return String(value ?? "unknown").replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -347,7 +479,7 @@ ${context.apiKey}`;
   }
 
   // src/index.js
-  var { core, event, http, utils, preferences, console } = iina;
+  var { core, event, file, http, mpv, utils, preferences, playlist, console } = iina;
   var PREFIX = "[Jellyfin Companion]";
   function log(message) {
     console.log(`${PREFIX} ${message}`);
@@ -370,14 +502,31 @@ ${context.apiKey}`;
     log
   });
   var subtitles = createSubtitleLoader({ http, utils, core, log });
+  var playlistLoader = createIinaPlaylistLoader({ file, utils, mpv });
+  var seasonPlaylist = createSeasonPlaylist({
+    api,
+    playlist,
+    loadSeason: playlistLoader.loadSeason,
+    log
+  });
+  var activeUrl = null;
   async function fileLoaded(url) {
+    const sourceUrl = url || core.status.url || core.status.path;
+    if (sourceUrl && sourceUrl === activeUrl) return;
+    activeUrl = sourceUrl || null;
     subtitles.cancel();
-    const context = parseJellyfinUrl(url || core.status.url || core.status.path);
+    const context = parseJellyfinUrl(sourceUrl);
     if (!context) {
+      seasonPlaylist.reset();
       await playback.stop({ capturePosition: false });
       return;
     }
     log(`Starting Jellyfin item ${context.itemId}`);
+    void seasonPlaylist.populate(context).then((result2) => {
+      if (result2.added <= 0) return;
+      log(`Added ${result2.added} episodes to a ${result2.total}-episode season playlist`);
+      core.osd(`Jellyfin: loaded ${result2.total}-episode season playlist`);
+    }).catch((error) => log(`Season playlist failed: ${error.message}`));
     const started = await playback.start(context);
     if (!started || !started.playbackInfo) return;
     const result = await subtitles.load({
@@ -404,4 +553,8 @@ ${context.apiKey}`;
     void playback.stop({ capturePosition: true });
   });
   log("Plugin loaded");
+  setTimeout(() => {
+    if (core.status.idle) return;
+    void fileLoaded(core.status.url || core.status.path).catch((error) => log(`Initial file setup failed: ${error.message}`));
+  }, 0);
 })();
