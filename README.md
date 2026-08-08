@@ -11,8 +11,9 @@ The plugin recognizes authenticated Jellyfin `Items/{id}/Download` URLs. It
 uses the account represented by that URL's `api_key`; it has no separate login,
 browser, resume implementation, autoplay, or media-title behavior.
 
-Resume remains the responsibility of the Jellyfin server-side IINA Launcher,
-which passes Jellyfin's current position in the `iina://open` URL.
+Resume remains the responsibility of the recommended
+[Jellyfin IINA Launcher](https://github.com/yxwyoyoyo/jellyfin-iina), which
+passes Jellyfin's current position in the `iina://open` URL.
 
 ## Requirements
 
@@ -29,6 +30,23 @@ which passes Jellyfin's current position in the `iina://open` URL.
    progress updates.
 
 IINA checks this repository for updates automatically.
+
+## Recommended Jellyfin server plugin
+
+Pair this plugin with
+[Jellyfin IINA Launcher](https://github.com/yxwyoyoyo/jellyfin-iina). It adds
+an **Open in IINA** action to video More menus across Jellyfin Web and passes
+Jellyfin's saved playback position to IINA.
+
+1. In Jellyfin, open **Dashboard → Plugins → Repositories**.
+2. Add a repository named `IINA Launcher` with this URL:
+
+   ```text
+   https://raw.githubusercontent.com/yxwyoyoyo/jellyfin-iina/main/manifest.json
+   ```
+
+3. Install **IINA Launcher** from the plugin catalog.
+4. Restart Jellyfin and force-refresh Jellyfin Web.
 
 ## Development
 
