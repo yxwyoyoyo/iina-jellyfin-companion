@@ -20,6 +20,16 @@ which passes Jellyfin's current position in the `iina://open` URL.
 - A Jellyfin direct-play URL containing `api_key`
 - Node.js installed through mise for development
 
+## Install from GitHub
+
+1. Open **IINA → Settings → Plugins**.
+2. Choose **Install from GitHub…**.
+3. Enter `yxwyoyoyo/iina-jellyfin-companion` and install it.
+4. Disable other Jellyfin playback-reporting plugins to prevent duplicate
+   progress updates.
+
+IINA checks this repository for updates automatically.
+
 ## Development
 
 ```sh

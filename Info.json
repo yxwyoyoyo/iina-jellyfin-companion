@@ -16,6 +16,8 @@
   "allowedDomains": [
     "*"
   ],
+  "ghRepo": "yxwyoyoyo/iina-jellyfin-companion",
+  "ghVersion": 1,
   "preferenceDefaults": {
     "device_id": ""
   }

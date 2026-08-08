@@ -8,7 +8,5 @@ await build({
   bundle: true,
   format: 'iife',
   target: ['safari15'],
-  legalComments: 'none',
-  sourcemap: true
+  legalComments: 'none'
 });
-
