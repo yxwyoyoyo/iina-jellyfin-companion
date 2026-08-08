@@ -25,7 +25,7 @@ export function secondsToTicks(seconds) {
   return Number.isFinite(value) && value > 0 ? Math.round(value * TICKS_PER_SECOND) : 0;
 }
 
-export function createJellyfinApi({ http, deviceId, version = '0.1.0' }) {
+export function createJellyfinApi({ http, deviceId, version = '0.1.1' }) {
   const userIds = new Map();
 
   function headers(apiKey, json = false) {

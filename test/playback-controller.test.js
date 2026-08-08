@@ -60,3 +60,40 @@ test('does not assign a new file position to the previous item', async () => {
   assert.equal(calls.some((call) => call[0] === 'stop' && call[1] === 'old' && call[2] === 3), false);
 });
 
+test('coalesces slow progress reports and prioritizes stop', async () => {
+  const calls = [];
+  const status = { position: 0, paused: false };
+  let releaseProgress;
+  const slowProgress = new Promise((resolve) => { releaseProgress = resolve; });
+  const controller = createPlaybackController({
+    api: {
+      getPlaybackInfo: async () => ({ PlaySessionId: 'session', MediaSources: [{ Id: 'source' }] }),
+      reportStart: async () => calls.push(['start']),
+      reportProgress: async (_session, position) => {
+        calls.push(['progress', position]);
+        await slowProgress;
+      },
+      reportStop: async (_session, position) => calls.push(['stop', position])
+    },
+    getStatus: () => status,
+    setTimer: () => 'timer',
+    clearTimer: () => {},
+    log: () => {}
+  });
+
+  await controller.start({ serverBase: 'https://media.test', itemId: 'item', apiKey: 'token' });
+  await new Promise((resolve) => setImmediate(resolve));
+  status.position = 10;
+  const firstProgress = controller.reportProgress();
+  await new Promise((resolve) => setImmediate(resolve));
+  status.position = 20;
+  void controller.reportProgress();
+  status.position = 30;
+  void controller.reportProgress();
+  status.position = 40;
+  const stopped = controller.stop();
+  releaseProgress();
+  await Promise.all([firstProgress, stopped]);
+
+  assert.deepEqual(calls, [['start'], ['progress', 10], ['stop', 40]]);
+});

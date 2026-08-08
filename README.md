@@ -2,8 +2,8 @@
 
 A deliberately small IINA plugin with two features:
 
-1. Automatically download and load every subtitle stream advertised by
-   Jellyfin for the current video.
+1. Make every subtitle available in IINA: embedded tracks remain in the
+   direct-play file, while every external subtitle is downloaded and loaded.
 2. Report playback start, progress, pause state, and stop position back to
    Jellyfin.
 
@@ -48,7 +48,7 @@ Restart IINA after linking or rebuilding the plugin.
   or resume.
 - Stop uses the last position captured for that playback session. When files
   switch, the new file's position is never written to the previous item.
-- Subtitle downloads use Jellyfin's unified subtitle stream endpoint for both
-  embedded and external streams and are loaded sequentially to avoid flooding
-  the server.
-
+- External subtitle downloads use Jellyfin's unified subtitle stream endpoint,
+  preserve IINA-compatible native formats, and run through one generation-aware
+  queue. Switching files discards stale queued work and never starts overlapping
+  downloads.

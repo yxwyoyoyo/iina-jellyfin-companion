@@ -20,11 +20,73 @@ export function createPlaybackController({
     return session.position;
   }
 
-  function queue(session, operation) {
-    session.queue = session.queue
+  function hasPendingReports(session) {
+    return Boolean(
+      session.inFlight
+      || session.pendingStart
+      || session.pendingProgress
+      || session.pendingStop
+    );
+  }
+
+  function resolveReportWaiters(session) {
+    if (hasPendingReports(session)) return;
+    const waiters = session.reportWaiters.splice(0);
+    for (const resolve of waiters) resolve();
+  }
+
+  function pumpReports(session) {
+    if (session.inFlight) return;
+
+    let operation = null;
+    if (session.pendingStart) {
+      const { position } = session.pendingStart;
+      session.pendingStart = null;
+      operation = () => api.reportStart(session, position);
+    } else if (session.pendingStop) {
+      const { position } = session.pendingStop;
+      session.pendingStop = null;
+      operation = () => api.reportStop(session, position);
+    } else if (session.pendingProgress) {
+      const { position, paused } = session.pendingProgress;
+      session.pendingProgress = null;
+      operation = () => api.reportProgress(session, position, paused);
+    }
+
+    if (!operation) {
+      resolveReportWaiters(session);
+      return;
+    }
+
+    session.inFlight = Promise.resolve()
       .then(operation)
-      .catch((error) => log(`Playback report failed: ${error.message}`));
-    return session.queue;
+      .catch((error) => log(`Playback report failed: ${error.message}`))
+      .finally(() => {
+        session.inFlight = null;
+        pumpReports(session);
+      });
+  }
+
+  function waitForReports(session) {
+    if (!hasPendingReports(session)) return Promise.resolve();
+    return new Promise((resolve) => session.reportWaiters.push(resolve));
+  }
+
+  function scheduleStart(session, position) {
+    session.pendingStart = { position };
+    pumpReports(session);
+  }
+
+  function scheduleProgress(session, position, paused) {
+    if (session.pendingStop) return;
+    session.pendingProgress = { position, paused };
+    pumpReports(session);
+  }
+
+  function scheduleStop(session, position) {
+    session.pendingProgress = null;
+    session.pendingStop = { position };
+    pumpReports(session);
   }
 
   async function stop({ capturePosition = true } = {}) {
@@ -34,8 +96,8 @@ export function createPlaybackController({
     current = null;
     if (session.timer) clearTimer(session.timer);
     if (capturePosition) capture(session);
-    queue(session, () => api.reportStop(session, session.position));
-    await session.queue;
+    scheduleStop(session, session.position);
+    await waitForReports(session);
   }
 
   async function start(context) {
@@ -48,7 +110,11 @@ export function createPlaybackController({
       playSessionId: null,
       mediaSourceId: context.itemId,
       elapsed: 0,
-      queue: Promise.resolve(),
+      inFlight: null,
+      pendingStart: null,
+      pendingProgress: null,
+      pendingStop: null,
+      reportWaiters: [],
       timer: null
     };
     current = session;
@@ -65,7 +131,7 @@ export function createPlaybackController({
 
     if (current !== session) return null;
     capture(session);
-    queue(session, () => api.reportStart(session, session.position));
+    scheduleStart(session, session.position);
 
     session.timer = setTimer(() => {
       if (current !== session) return;
@@ -75,7 +141,7 @@ export function createPlaybackController({
       session.elapsed = 0;
       const paused = Boolean(getStatus()?.paused);
       const position = session.position;
-      queue(session, () => api.reportProgress(session, position, paused));
+      scheduleProgress(session, position, paused);
     }, 1000);
 
     return { session, playbackInfo };
@@ -88,7 +154,8 @@ export function createPlaybackController({
     session.elapsed = 0;
     const paused = Boolean(getStatus()?.paused);
     const position = session.position;
-    return queue(session, () => api.reportProgress(session, position, paused));
+    scheduleProgress(session, position, paused);
+    return waitForReports(session);
   }
 
   return {
@@ -99,4 +166,3 @@ export function createPlaybackController({
     current: () => current
   };
 }
-

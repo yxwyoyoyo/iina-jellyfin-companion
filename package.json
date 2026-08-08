@@ -1,6 +1,6 @@
 {
   "name": "iina-jellyfin-companion",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Minimal IINA companion for Jellyfin subtitles and playback progress.",
@@ -14,4 +14,3 @@
     "esbuild": "^0.25.0"
   }
 }
-

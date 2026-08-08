@@ -1,6 +1,6 @@
 import { createJellyfinApi } from './lib/jellyfin-api.js';
 import { createPlaybackController } from './lib/playback-controller.js';
-import { downloadAllSubtitles } from './lib/subtitles.js';
+import { createSubtitleLoader } from './lib/subtitles.js';
 import { parseJellyfinUrl } from './lib/url.js';
 
 const { core, event, http, utils, preferences, console } = iina;
@@ -28,8 +28,10 @@ const playback = createPlaybackController({
   clearTimer: (timer) => clearInterval(timer),
   log
 });
+const subtitles = createSubtitleLoader({ http, utils, core, log });
 
 async function fileLoaded(url) {
+  subtitles.cancel();
   const context = parseJellyfinUrl(url || core.status.url || core.status.path);
   if (!context) {
     await playback.stop({ capturePosition: false });
@@ -40,14 +42,10 @@ async function fileLoaded(url) {
   const started = await playback.start(context);
   if (!started || !started.playbackInfo) return;
 
-  const result = await downloadAllSubtitles({
+  const result = await subtitles.load({
     context,
     playbackInfo: started.playbackInfo,
-    http,
-    utils,
-    core,
-    isCurrent: () => playback.isCurrent(started.session),
-    log
+    isCurrent: () => playback.isCurrent(started.session)
   });
 
   if (!playback.isCurrent(started.session)) return;
@@ -71,4 +69,3 @@ event.on('iina.window-will-close', () => {
 });
 
 log('Plugin loaded');
-
