@@ -36,9 +36,18 @@ const seasonPlaylist = createSeasonPlaylist({
   api,
   playlist,
   loadSeason: playlistLoader.loadSeason,
+  setCurrentTitle: playlistLoader.setCurrentTitle,
   log
 });
 let activeUrl = null;
+
+// force-media-title is global to the player. Clear it before mpv starts loading
+// the next playlist entry so IINA does not snapshot the previous video's title
+// into the new row. file-loaded is too late for IINA's playlist rendering.
+mpv.addHook('on_load', 0, (next) => {
+  playlistLoader.clearCurrentTitle();
+  next();
+});
 
 async function fileLoaded(url) {
   const sourceUrl = url || core.status.url || core.status.path;

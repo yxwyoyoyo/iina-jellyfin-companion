@@ -1,6 +1,6 @@
 import { parseJellyfinUrl } from './url.js';
 
-export function createSeasonPlaylist({ api, playlist, loadSeason, log }) {
+export function createSeasonPlaylist({ api, playlist, loadSeason, setCurrentTitle, log }) {
   let generation = 0;
   let managedSeason = null;
 
@@ -39,6 +39,7 @@ export function createSeasonPlaylist({ api, playlist, loadSeason, log }) {
     if (request !== generation || !season || season.episodes.length < 2) {
       return { added: 0, total: season?.episodes.length ?? 0 };
     }
+    setCurrentTitle?.(season);
 
     const entries = playlist.list();
     const playingIndex = entries.findIndex((entry) => entry.isPlaying);

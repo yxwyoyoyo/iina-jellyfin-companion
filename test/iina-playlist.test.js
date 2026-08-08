@@ -16,17 +16,21 @@ test('loads titled season entries and preserves the current episode position', (
     }
   });
 
-  loader.loadSeason({
+  const season = {
     currentIndex: 1,
     episodes: [
       { title: 'Episode 1', url: 'https://media.test/1' },
       { title: 'Episode 2', url: 'https://media.test/2' },
       { title: 'Episode 3\nSpecial', url: 'https://media.test/3' }
     ]
-  });
+  };
+  loader.clearCurrentTitle();
+  loader.setCurrentTitle(season);
+  loader.loadSeason(season);
 
   assert.equal(writes[0].path, '@tmp/jellyfin-season.m3u');
   assert.deepEqual(properties, [
+    { name: 'force-media-title', value: '' },
     { name: 'force-media-title', value: 'Episode 2' }
   ]);
   assert.equal(

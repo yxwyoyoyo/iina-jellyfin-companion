@@ -177,9 +177,14 @@ ${item.SeasonId}`,
   }
   function createIinaPlaylistLoader({ file: file2, utils: utils2, mpv: mpv2 }) {
     const playlistPath = "@tmp/jellyfin-season.m3u";
-    function loadSeason(season) {
+    function clearCurrentTitle() {
+      mpv2.set("force-media-title", "");
+    }
+    function setCurrentTitle(season) {
       const current = season.episodes[season.currentIndex];
       mpv2.set("force-media-title", m3uTitle(current.title));
+    }
+    function loadSeason(season) {
       const queued = season.episodes.filter((_, index) => index !== season.currentIndex);
       if (queued.length === 0) return;
       const lines = ["#EXTM3U"];
@@ -193,7 +198,7 @@ ${item.SeasonId}`,
         mpv2.command("playlist-move", [String(index), String(index - 1)]);
       }
     }
-    return { loadSeason };
+    return { clearCurrentTitle, loadSeason, setCurrentTitle };
   }
 
   // src/lib/playback-controller.js
@@ -339,7 +344,7 @@ ${item.SeasonId}`,
   }
 
   // src/lib/season-playlist.js
-  function createSeasonPlaylist({ api: api2, playlist: playlist2, loadSeason, log: log2 }) {
+  function createSeasonPlaylist({ api: api2, playlist: playlist2, loadSeason, setCurrentTitle, log: log2 }) {
     let generation = 0;
     let managedSeason = null;
     function playlistItemId(entry) {
@@ -369,6 +374,7 @@ ${item.SeasonId}`,
       if (request !== generation || !season || season.episodes.length < 2) {
         return { added: 0, total: season?.episodes.length ?? 0 };
       }
+      setCurrentTitle?.(season);
       const entries = playlist2.list();
       const playingIndex = entries.findIndex((entry) => entry.isPlaying);
       const itemIds = entries.map(playlistItemId);
@@ -507,9 +513,14 @@ ${item.SeasonId}`,
     api,
     playlist,
     loadSeason: playlistLoader.loadSeason,
+    setCurrentTitle: playlistLoader.setCurrentTitle,
     log
   });
   var activeUrl = null;
+  mpv.addHook("on_load", 0, (next) => {
+    playlistLoader.clearCurrentTitle();
+    next();
+  });
   async function fileLoaded(url) {
     const sourceUrl = url || core.status.url || core.status.path;
     if (sourceUrl && sourceUrl === activeUrl) return;

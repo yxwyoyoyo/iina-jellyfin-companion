@@ -5,10 +5,16 @@ function m3uTitle(value) {
 export function createIinaPlaylistLoader({ file, utils, mpv }) {
   const playlistPath = '@tmp/jellyfin-season.m3u';
 
-  function loadSeason(season) {
+  function clearCurrentTitle() {
+    mpv.set('force-media-title', '');
+  }
+
+  function setCurrentTitle(season) {
     const current = season.episodes[season.currentIndex];
     mpv.set('force-media-title', m3uTitle(current.title));
+  }
 
+  function loadSeason(season) {
     const queued = season.episodes.filter((_, index) => index !== season.currentIndex);
     if (queued.length === 0) return;
 
@@ -27,5 +33,5 @@ export function createIinaPlaylistLoader({ file, utils, mpv }) {
     }
   }
 
-  return { loadSeason };
+  return { clearCurrentTitle, loadSeason, setCurrentTitle };
 }

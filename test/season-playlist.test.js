@@ -56,6 +56,7 @@ test('builds an ordered season playlist around the playing episode', async () =>
 
 test('does not duplicate the playlist when the next episode loads', async () => {
   let requests = 0;
+  const titles = [];
   const playlist = fakePlaylist('https://media.test/Items/episode-2/Download?api_key=secret');
   const controller = createSeasonPlaylist({
     api: {
@@ -69,6 +70,7 @@ test('does not duplicate the playlist when the next episode loads', async () => 
       }
     },
     playlist,
+    setCurrentTitle: (season) => titles.push(season.episodes[season.currentIndex].title),
     log: () => {}
   });
 
@@ -81,6 +83,7 @@ test('does not duplicate the playlist when the next episode loads', async () => 
   );
   assert.equal(requests, 1);
   assert.equal(playlist.entries.length, 3);
+  assert.deepEqual(titles, ['episode-2', 'episode-3']);
 });
 
 test('does not overwrite an existing IINA playlist', async () => {
